@@ -4,8 +4,13 @@ on:
   workflow_dispatch:
 
 jobs:
-  render-video:
+  render-parallel:
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        video: [1, 2]
+
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -22,13 +27,17 @@ jobs:
           pip install -q playwright edge-tts
           playwright install chromium
 
-      - name: Run render script
-        run: python worker.py
+      - name: Render Video ${{ matrix.video }}
+        run: |
+          mkdir -p run_${{ matrix.video }}
+          cp worker${{ matrix.video }}.py run_${{ matrix.video }}/worker.py
+          cd run_${{ matrix.video }}
+          python worker.py
 
-      - name: Upload rendered video
+      - name: Upload rendered video ${{ matrix.video }}
         uses: actions/upload-artifact@v4
         with:
-          name: rendered-2d-video
-          path: output.mp4
+          name: rendered-video-${{ matrix.video }}
+          path: run_${{ matrix.video }}/output.mp4
           if-no-files-found: error
           
