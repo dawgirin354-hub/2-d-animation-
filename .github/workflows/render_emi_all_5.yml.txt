@@ -1,0 +1,83 @@
+name: EMI Trap Video Render (All 5 Parts + Auto Join)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  render_parts:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install dependencies (Pillow, NumPy, FFmpeg, Fonts)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
+          pip install --quiet pillow numpy
+
+      - name: Run EMI Part ${{ matrix.part }} Script
+        run: |
+          PART=${{ matrix.part }}
+          if [ -f "Emi Part${PART}.py" ]; then
+            python3 "Emi Part${PART}.py"
+          elif [ -f "emi_part${PART}.py" ]; then
+            python3 "emi_part${PART}.py"
+          else
+            echo "ERROR: Emi Part${PART}.py / emi_part${PART}.py nahi mila!"
+            exit 1
+          fi
+
+      - name: Upload Part ${{ matrix.part }} Video
+        uses: actions/upload-artifact@v4
+        with:
+          name: emi-part-${{ matrix.part }}-video
+          path: part${{ matrix.part }}_emi_trap.mp4
+          retention-days: 7
+
+  merge_final_video:
+    needs: render_parts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Download All 5 Rendered Parts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: emi-part-*-video
+          merge-multiple: true
+          path: rendered_parts
+
+      - name: Join Parts 1 to 5 in Exact Order
+        run: |
+          cd rendered_parts
+          ls -lh part*_emi_trap.mp4
+          cat << 'EOF' > concat_list.txt
+          file 'part1_emi_trap.mp4'
+          file 'part2_emi_trap.mp4'
+          file 'part3_emi_trap.mp4'
+          file 'part4_emi_trap.mp4'
+          file 'part5_emi_trap.mp4'
+          EOF
+          ffmpeg -y -f concat -safe 0 -i concat_list.txt -c copy ../EMI_Trap_Final_5min.mp4
+
+      - name: Upload Final 5-Minute EMI Video
+        uses: actions/upload-artifact@v4
+        with:
+          name: EMI_Trap_Final_5min
+          path: EMI_Trap_Final_5min.mp4
+          retention-days: 14
