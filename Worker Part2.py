@@ -18,7 +18,6 @@ import glob
 import wave
 import time
 import subprocess
-from multiprocessing import Pool
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 
@@ -32,7 +31,7 @@ PART_END = 174.55
 DURATION = PART_END - PART_START
 TOTAL_FRAMES = int(round(DURATION * FPS))
 SAMPLE_RATE = 48000
-NUM_WORKERS = 2
+NUM_WORKERS = 1
 
 OUTPUT_VIDEO = "part2_silicon_logic.mp4"
 TEMP_AUDIO_WAV = "_temp_part2_mix.wav"
@@ -921,13 +920,17 @@ def main():
 
     with open("ffmpeg_render_p2.log", "w") as logf:
         proc = subprocess.Popen(ffmpeg_cmd, stdin=subprocess.PIPE, stdout=logf, stderr=logf)
-        with Pool(processes=NUM_WORKERS, initializer=_init_worker) as pool:
-            for idx, frame_bytes in enumerate(pool.imap(render_single_frame, range(TOTAL_FRAMES), chunksize=15)):
-                proc.stdin.write(frame_bytes)
-                if (idx + 1) % 150 == 0 or (idx + 1) == TOTAL_FRAMES:
-                    pct = (idx + 1) / TOTAL_FRAMES * 100.0
-                    elapsed = time.time() - t0
-                    print(f"  Rendered {idx + 1}/{TOTAL_FRAMES} frames ({pct:.1f}%) — {elapsed:.1f}s elapsed", flush=True)
+        _init_worker()
+        for idx in range(TOTAL_FRAMES):
+            if proc.poll() is not None:
+                print(f"ERROR: FFmpeg stopped early at frame {idx} with code {proc.returncode}", flush=True)
+                break
+            frame_bytes = render_single_frame(idx)
+            proc.stdin.write(frame_bytes)
+            if (idx + 1) % 150 == 0 or (idx + 1) == TOTAL_FRAMES:
+                pct = (idx + 1) / TOTAL_FRAMES * 100.0
+                elapsed = time.time() - t0
+                print(f"  Rendered {idx + 1}/{TOTAL_FRAMES} frames ({pct:.1f}%) - {elapsed:.1f}s elapsed", flush=True)
         proc.stdin.close()
         ret = proc.wait()
 
