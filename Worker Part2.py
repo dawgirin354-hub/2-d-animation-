@@ -368,7 +368,8 @@ def render_beat(img, draw, t):
         fill_p = ease_out_cubic(dt / 3.8)
         bw, bh = 310, 310
         fh = int(bh * 0.90 * fill_p)
-        draw.rectangle([rx - bw // 2 + 6, cy + bh // 2 - fh, rx + bw // 2 - 6, cy + bh // 2 - 4], fill=(0, 229, 255, 185))
+        if fh > 4:
+            draw.rectangle([rx - bw // 2 + 6, cy + bh // 2 - fh, rx + bw // 2 - 6, cy + bh // 2 - 4], fill=(0, 229, 255, 185))
         draw.line([(rx - bw // 2, cy - bh // 2), (rx - bw // 2, cy + bh // 2),
                    (rx + bw // 2, cy + bh // 2), (rx + bw // 2, cy - bh // 2)], fill=C_CYAN, width=7)
         draw_text_center(draw, (rx, cy - 220), "1 GIANT LIGHT BUCKET", get_font(34, True), C_CYAN)
