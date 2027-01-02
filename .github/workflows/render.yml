@@ -1,43 +1,96 @@
-name: 2D Video Render
+name: 2D Video Render (All 5 Parts + Auto Join)
 
 on:
   workflow_dispatch:
 
 jobs:
-  render-parallel:
+  render_parts:
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
-        video: [1, 2]
+        part: [1, 2, 3, 4, 5]
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Python
+      - name: Setup Python
         uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: "3.11"
 
-      - name: Install dependencies
+      - name: Install dependencies (Pillow, NumPy, FFmpeg, Fonts)
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y -qq ffmpeg fonts-dejavu-core
-          pip install -q playwright edge-tts
-          playwright install chromium
+          pip install --quiet pillow numpy
 
-      - name: Render Video ${{ matrix.video }}
+      - name: Run Part ${{ matrix.part }} Script
         run: |
-          mkdir -p run_${{ matrix.video }}
-          cp worker${{ matrix.video }}.py run_${{ matrix.video }}/worker.py
-          cd run_${{ matrix.video }}
-          python worker.py
+          PART=${{ matrix.part }}
+          if [ "$PART" -eq 1 ]; then
+            if [ -f "Worker.py" ]; then
+              python3 "Worker.py"
+            elif [ -f "worker_part1.py" ]; then
+              python3 "worker_part1.py"
+            elif [ -f "worker.py" ]; then
+              python3 "worker.py"
+            else
+              echo "ERROR: Worker.py nahi mila!"
+              exit 1
+            fi
+          else
+            if [ -f "Worker Part${PART}.py" ]; then
+              python3 "Worker Part${PART}.py"
+            elif [ -f "worker_part${PART}.py" ]; then
+              python3 "worker_part${PART}.py"
+            else
+              echo "ERROR: Worker Part${PART}.py nahi mila!"
+              exit 1
+            fi
+          fi
 
-      - name: Upload rendered video ${{ matrix.video }}
+      - name: Upload Part ${{ matrix.part }} Video
         uses: actions/upload-artifact@v4
         with:
-          name: rendered-video-${{ matrix.video }}
-          path: run_${{ matrix.video }}/output.mp4
-          if-no-files-found: error
-          
+          name: part-${{ matrix.part }}-video
+          path: part${{ matrix.part }}_silicon_logic.mp4
+          retention-days: 7
+
+  merge_final_video:
+    needs: render_parts
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Install FFmpeg
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
+
+      - name: Download All 5 Rendered Parts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: part-*-video
+          merge-multiple: true
+          path: rendered_parts
+
+      - name: Join Parts 1 to 5 in Exact Order
+        run: |
+          cd rendered_parts
+          ls -lh part*_silicon_logic.mp4
+          cat << 'EOF' > concat_list.txt
+          file 'part1_silicon_logic.mp4'
+          file 'part2_silicon_logic.mp4'
+          file 'part3_silicon_logic.mp4'
+          file 'part4_silicon_logic.mp4'
+          file 'part5_silicon_logic.mp4'
+          EOF
+          ffmpeg -y -f concat -safe 0 -i concat_list.txt -c copy ../Silicon_Logic_Final_7min.mp4
+
+      - name: Upload Final 7-Minute Video
+        uses: actions/upload-artifact@v4
+        with:
+          name: Silicon_Logic_Final_7min
+          path: Silicon_Logic_Final_7min.mp4
+          retention-days: 14
